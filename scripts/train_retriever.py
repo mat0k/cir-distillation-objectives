@@ -192,6 +192,8 @@ def main(args: argparse.Namespace) -> None:
         cfg["seed"] = args.seed
     if args.from_pretrained is not None:
         cfg["model"]["from_pretrained"] = args.from_pretrained
+    if args.init_checkpoint is not None:
+        cfg["model"]["checkpoint_path"] = args.init_checkpoint
     if args.teacher_scores is not None:
         cfg.setdefault("distillation", {})["soft_labels_path"] = args.teacher_scores
         cfg.setdefault("data", {}).setdefault("benchmark_distill", {})["scores_path"] = args.teacher_scores
@@ -235,5 +237,6 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=None, help="Override cfg seed (init + data/batch RNG).")
     parser.add_argument("--from_pretrained", type=str, default=None, help="Override model.from_pretrained (start training from this checkpoint).")
     parser.add_argument("--teacher_scores", type=str, default=None, help="Override distillation.soft_labels_path and data.benchmark_distill.scores_path.")
+    parser.add_argument("--init_checkpoint", type=str, default=None, help="Override model.checkpoint_path (e.g. start distillation from a contrastive checkpoint).")
 
     main(parser.parse_args())

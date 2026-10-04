@@ -69,6 +69,8 @@ def _loss_location(cfg: dict) -> str:
         return "src/training/trainer.py :: distillation epoch method"
     if _model_type(cfg) == "magiclens":
         return "src/retrievers/backbones/magiclens/modeling.py :: MagicLens.forward()"
+    if _model_type(cfg) == "bge_vl_clip":
+        return "src/retrievers/backbones/bge_vl_clip/modeling.py :: BGEVLClip.forward()"
     return "src/retrievers/backbones/vista/modeling.py :: compute_loss()"
 
 
@@ -103,7 +105,24 @@ def _build_backbone(cfg: dict):
         )
         return backbone
 
-    raise ValueError(f"Unsupported model.type '{model_type}'. Supported: vista, magiclens.")
+    if model_type == "bge_vl_clip":
+        # BGE-VL-Base (MMRet-Base, CLIP-B/16): starts from the released MegaPairs
+        # weights; an optional checkpoint_path loads a trainer state_dict on top.
+        from src.retrievers.backbones.bge_vl_clip.modeling import BGEVLClip
+
+        backbone = BGEVLClip(
+            model_path=m["model_name_or_path"],
+            temperature=cfg["training"].get("temperature", 0.02),
+        )
+        if m.get("checkpoint_path"):
+            backbone.load_state_dict(
+                torch.load(m["checkpoint_path"], map_location="cpu"), strict=True
+            )
+        return backbone
+
+    raise ValueError(
+        f"Unsupported model.type '{model_type}'. Supported: vista, magiclens, bge_vl_clip."
+    )
 
 
 def _train_image_transform(backbone, cfg: dict) -> VistaImageProcessor:
@@ -380,6 +399,10 @@ def _run_eval(backbone, cfg: dict) -> dict[str, float]:
         from src.retrievers.magiclens_retriever import MagicLensRetriever
 
         retriever = MagicLensRetriever(backbone)
+    elif _model_type(cfg) == "bge_vl_clip":
+        from src.retrievers.bge_vl_clip_retriever import BGEVLClipRetriever
+
+        retriever = BGEVLClipRetriever(backbone)
     else:
         retriever = VistaBGERetriever(backbone)
     metrics: dict[str, float] = {}
@@ -1601,10 +1624,44 @@ class Trainer:
                 frozen_modules[1] = f"clip  (CLIP text tower, bottom {len(blocks) - n_text} blocks)"
 
             trainable_params = sum(p.numel() for p in backbone.parameters() if p.requires_grad)
+        elif strategy == "clip_top_layers":
+            # [BGE-VL-Base] no fusion module exists (query = text + image features),
+            # so the analogue of the other students' ~10% is the top blocks of both
+            # CLIP towers plus their final norms and projections. The vision blocks
+            # also produce the candidate embeddings that relation objectives act on.
+            for param in backbone.parameters():
+                param.requires_grad = False
+
+            clip = backbone.model
+            n_vis = int(freeze_cfg.get("clip_train_top_n_vision_layers", 2))
+            n_txt = int(freeze_cfg.get("clip_train_top_n_text_layers", 2))
+            vis_layers = clip.vision_model.encoder.layers
+            txt_layers = clip.text_model.encoder.layers
+            modules = (
+                list(vis_layers[len(vis_layers) - n_vis:])
+                + list(txt_layers[len(txt_layers) - n_txt:])
+                + [clip.vision_model.post_layernorm, clip.visual_projection,
+                   clip.text_model.final_layer_norm, clip.text_projection]
+            )
+            for module in modules:
+                for param in module.parameters():
+                    param.requires_grad = True
+
+            trainable_modules = [
+                f"vision_model.encoder.layers[{len(vis_layers) - n_vis}:{len(vis_layers)}]",
+                f"text_model.encoder.layers[{len(txt_layers) - n_txt}:{len(txt_layers)}]",
+                "vision_model.post_layernorm", "visual_projection",
+                "text_model.final_layer_norm", "text_projection",
+            ]
+            frozen_modules = [
+                f"vision_model (embeddings + bottom {len(vis_layers) - n_vis} blocks)",
+                f"text_model (embeddings + bottom {len(txt_layers) - n_txt} blocks)",
+            ]
+            trainable_params = sum(p.numel() for p in backbone.parameters() if p.requires_grad)
         else:
             raise ValueError(
-                f"Unknown freeze strategy: {strategy!r}. "
-                "Use 'full', 'top_layers_only' (VISTA), or 'magiclens_head_only' (MagicLens)."
+                f"Unknown freeze strategy: {strategy!r}. Use 'full', 'top_layers_only' "
+                "(VISTA), 'magiclens_head_only' (MagicLens) or 'clip_top_layers' (BGE-VL-Base)."
             )
 
         info = {

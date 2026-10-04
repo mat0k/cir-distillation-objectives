@@ -12,7 +12,7 @@ and only swaps in LamRA-native encoding (src/retrievers/lamra_ret_retriever.py).
 Nothing in the VISTA path is touched. Results are written as JSON to
 results/lamra_ret/lamra_ret_zeroshot/.
 
-Usage (full run is GPU-heavy; run on a GPU node):
+Usage (full run is GPU-heavy -> submit via jobs/retriever/eval_lamra_ret_a100.sbatch):
   python scripts/eval_lamra_ret.py --dataset both --batch-size 8
   python scripts/eval_lamra_ret.py --dataset cirr --limit-queries 50 --limit-index 500   # smoke
 """

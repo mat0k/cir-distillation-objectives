@@ -1,0 +1,51 @@
+# BGE-VL-Base student. SP, sp_weight 3000. Anchor-weight sweep: lambda_contrastive = 0.03.
+# Identical to lasco_distill_bgevlbase_bge_vl_sp_w3000_ce0.3.yaml except the anchor weight.
+version: 1
+experiment_name: bgevlbase-lasco-distill-BGE-VL-sp-w3000-ce0.03
+seed: 42
+training_mode: distillation
+model:
+  type: bge_vl_clip
+  model_name_or_path: models/BGE-VL-base
+  checkpoint_path: null
+training:
+  epochs: 10
+  batch_size: 128
+  gradient_accumulation_steps: 4
+  learning_rate: 1.0e-6
+  weight_decay: 1.0e-2
+  warmup_ratio: 0.05
+  max_grad_norm: 1.0
+  precision: bf16
+  num_workers: 4
+  save_every_n_epochs: 1
+  eval_every_n_epochs: 1
+  log_every_n_steps: 50
+freeze:
+  strategy: clip_top_layers
+  clip_train_top_n_vision_layers: 2
+  clip_train_top_n_text_layers: 2
+data:
+  lasco_sp_distill:
+    subset_path: data/lasco/distill_subset.json
+    teacher_cand_emb_path: data/lasco/bge_vl_cand_emb.pt
+    images_dir: data/lasco/images
+    cluster_labels_path: null
+distillation:
+  loss: sp
+  teacher: bge_vl_mllm_s1
+  sp_weight: 3000.0
+  lambda_contrastive: 0.03
+  contrastive_temperature: 0.02
+  fn_threshold: 0.8
+evaluation:
+  datasets: [fashioniq, cirr]
+  batch_size: 128
+  num_workers: 4
+  query_embedding_mode: vista_mm
+  fusion_type: sum
+  fashioniq_eval_protocol: val_split
+  k_values: [1, 5, 10, 15, 50]
+outputs:
+  root_dir: results/bge_vl_base
+  run_name: distill_bgevlbase_bge_vl_sp_w3000_ce0.03

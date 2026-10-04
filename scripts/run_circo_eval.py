@@ -104,8 +104,19 @@ def build_model(entry: dict, device: str):
         backbone = Visualized_BGE(model_name_bge=BGE_MODEL_NAME, model_weight=str(ckpt),
                                   negatives_cross_device=False)
         model = VistaBGERetriever(backbone)
+    elif model_type == "bge_vl_clip":
+        # BGE-VL-Base: the HF directory carries the architecture; a trainer
+        # checkpoint (.pth) is an optional fine-tuned state_dict on top of it.
+        from src.retrievers.bge_vl_clip_retriever import BGEVLClipRetriever
+
+        model = BGEVLClipRetriever.from_pretrained(
+            entry.get("model_path", "models/BGE-VL-base"),
+            checkpoint_path=None if ckpt.is_dir() else str(ckpt),
+        )
+        backbone = model.backbone
     else:
-        raise ValueError(f"unsupported type {model_type!r}; use 'vista' or 'magiclens'")
+        raise ValueError(
+            f"unsupported type {model_type!r}; use 'vista', 'magiclens' or 'bge_vl_clip'")
 
     backbone.eval()
     backbone.to(device)
