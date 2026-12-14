@@ -2,22 +2,11 @@
 Projection heads for FEATURE-based distillation (FitNets-style hint regression,
 EmbedDistill-style embedding matching).
 
-Two modes, deliberately opposed so the pair diagnoses projector ABSORPTION:
+mode="up": trainable Linear(student_dim -> teacher_dim), separate heads for the
+query and candidate encoders (they are different encoders: encode_mm vs
+encode_image). Alignment happens in the TEACHER's space.
 
-  mode="up"    Trainable Linear(student_dim -> teacher_dim), separate heads for
-               the query and candidate encoders (they are different encoders:
-               encode_mm vs encode_image). Alignment happens in the TEACHER's
-               space. This is the EmbedDistill-preferred direction, but the head
-               (~3.1M params/side) can absorb the alignment while the student's
-               native embedding barely moves.
-
-  mode="none"  NO trainable parameters at all. Used when the teacher has been
-               pre-projected offline to student_dim (see
-               scripts/precompute_teacher_pca768.py). Alignment then happens
-               directly on the student's NATIVE retrieval embedding, so
-               absorption is structurally impossible.
-
-Training-only in both modes: the heads are discarded at inference — retrieval
+Training-only: the heads are discarded at inference — retrieval
 always uses the raw student embedding, so the zero-inference-cost result holds.
 """
 from __future__ import annotations
@@ -56,21 +45,11 @@ class FeatureProjector(nn.Module):
         self.student_dim = student_dim
         self.teacher_dim = teacher_dim
 
-        if mode == "none":
-            if student_dim != teacher_dim:
-                raise ValueError(
-                    f"mode='none' requires the teacher to be pre-projected to the student dim "
-                    f"({student_dim}), got teacher_dim={teacher_dim}. Run "
-                    f"scripts/precompute_teacher_pca768.py and point the config at the "
-                    f"*_pca{student_dim}.pt caches."
-                )
-            self.q_head = nn.Identity()
-            self.c_head = nn.Identity()
-        elif mode == "up":
+        if mode == "up":
             self.q_head = _build_head(student_dim, teacher_dim, head)
             self.c_head = _build_head(student_dim, teacher_dim, head)
         else:
-            raise ValueError(f"unknown mode: {mode!r} (expected 'up' or 'none')")
+            raise ValueError(f"unknown mode: {mode!r} (expected 'up')")
 
     @property
     def has_params(self) -> bool:

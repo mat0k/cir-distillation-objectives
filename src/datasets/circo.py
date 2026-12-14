@@ -83,7 +83,7 @@ class CIRCO(Dataset):
         names the subject. `shared_concept` supplies that ("a girl with a traditional
         Chinese umbrella"). Over a 123K open-domain gallery the caption alone is close
         to unanswerable, so evaluations combine the two. This follows the official
-        MagicLens protocol (magiclens_reference/data_utils.py::build_circo_dataset):
+        MagicLens protocol (data_utils.py::build_circo_dataset in the official release):
 
             f"find {shared_concept} but {relative_caption}"
 

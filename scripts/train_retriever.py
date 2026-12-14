@@ -1,8 +1,8 @@
 """
-Entry point for retriever training (Setting 1: contrastive, Setting 2: distillation).
+Entry point for student training (contrastive fine-tuning or distillation).
 
 Usage:
-    python scripts/train_retriever.py --config configs/training/lasco_finetune.yaml
+    python scripts/train_retriever.py --config configs/training/lasco_finetune_v2.yaml
 """
 
 import argparse
@@ -87,7 +87,6 @@ def _build_training_details(cfg: dict) -> dict:
             "kl_div": "KL Divergence — listwise softmax distribution over pos + K negatives",
             "list_mle": "ListMLE — Plackett-Luce NLL of teacher ranking permutation (listwise)",
             "combined": "Combined — (1-λ)*CrossEntropy(student, hard_negs) + λ*distill_component",
-            "relation": "Relation — row-wise KL + col-wise KL + contrastive CE over the G×G teacher matrix (group-matrix structural KD)",
         }
         loss_entry = {
             "loss_type": loss_type,
@@ -100,41 +99,18 @@ def _build_training_details(cfg: dict) -> dict:
             loss_entry["lambda_distill"] = dist.get("lambda_distill", 0.5)
             loss_entry["contrastive_temperature"] = dist.get("contrastive_temperature", 0.02)
             loss_entry["distill_component"] = dist.get("distill_component", "margin_mse")
-        if loss_type == "relation":
-            loss_entry["kl_temperature"] = dist.get("kl_temperature", 1.0)
-            loss_entry["row_weight"] = dist.get("row_weight", 1.0)
-            loss_entry["col_weight"] = dist.get("col_weight", 1.0)
-            loss_entry["lambda_contrastive"] = dist.get("lambda_contrastive", 0.2)
-            loss_entry["contrastive_temperature"] = dist.get("contrastive_temperature", 0.02)
         base.update({
             **loss_entry,
             "teacher": dist.get("teacher", "qwen3vl_2b"),
             "teacher_scores": dist.get("soft_labels_path", ""),
         })
-        if loss_type != "relation":
+        if "lasco_distill" in data_cfg:
             base["num_negatives_K"] = data_cfg.get("num_negatives", 15)
-        if "lasco_relation_distill" in data_cfg:
-            dc = data_cfg["lasco_relation_distill"]
-            base.update({
-                "distill_data_source": "lasco (group-matrix)",
-                "subset_path": dc.get("subset_path", ""),
-                "matrix_path": dc.get("matrix_path", ""),
-            })
-        elif "lasco_distill" in data_cfg:
             dc = data_cfg["lasco_distill"]
             base.update({
                 "distill_data_source": "lasco",
                 "subset_path": dc.get("subset_path", ""),
                 "scores_path": dc.get("scores_path", ""),
-            })
-        elif "benchmark_distill" in data_cfg:
-            dc = data_cfg["benchmark_distill"]
-            base.update({
-                "distill_data_source": "fashioniq+cirr (training splits)",
-                "triplets_path": dc.get("triplets_path", ""),
-                "scores_path": dc.get("scores_path", ""),
-                "fashioniq_caption_mode": dc.get("fashioniq_caption_mode", "concat"),
-                "fashioniq_caption_separator": dc.get("fashioniq_caption_separator", ", "),
             })
     else:
         base.update({
@@ -196,7 +172,8 @@ def main(args: argparse.Namespace) -> None:
         cfg["model"]["checkpoint_path"] = args.init_checkpoint
     if args.teacher_scores is not None:
         cfg.setdefault("distillation", {})["soft_labels_path"] = args.teacher_scores
-        cfg.setdefault("data", {}).setdefault("benchmark_distill", {})["scores_path"] = args.teacher_scores
+        if "lasco_distill" in cfg.get("data", {}):
+            cfg["data"]["lasco_distill"]["scores_path"] = args.teacher_scores
 
     # Build output directory
     run_name = cfg["outputs"]["run_name"]
@@ -236,7 +213,7 @@ if __name__ == "__main__":
     parser.add_argument("--run_name", type=str, default=None, help="Override output run name.")
     parser.add_argument("--seed", type=int, default=None, help="Override cfg seed (init + data/batch RNG).")
     parser.add_argument("--from_pretrained", type=str, default=None, help="Override model.from_pretrained (start training from this checkpoint).")
-    parser.add_argument("--teacher_scores", type=str, default=None, help="Override distillation.soft_labels_path and data.benchmark_distill.scores_path.")
+    parser.add_argument("--teacher_scores", type=str, default=None, help="Override distillation.soft_labels_path and data.lasco_distill.scores_path.")
     parser.add_argument("--init_checkpoint", type=str, default=None, help="Override model.checkpoint_path (e.g. start distillation from a contrastive checkpoint).")
 
     main(parser.parse_args())

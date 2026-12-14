@@ -1,0 +1,5 @@
+measure,VISTA,MagicLens-B,BGE-VL-MLLM-S1
+query_latency_batch1_ms,21.5,11.4,615.5
+queries_per_second_batch16,72.8,148.3,1.7
+peak_gpu_memory_mb,921.6,801.1,37710
+fashioniq_gallery_encode_s,75.0,42.8,3605.7

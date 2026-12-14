@@ -1,7 +1,7 @@
 """PyTorch port of MagicLens's custom transformer building blocks.
 
-Ported from the official JAX/Flax release (see
-magiclens_reference/layers.py for the source of truth). Three details
+Ported from the official JAX/Flax release (https://github.com/google-deepmind/magiclens,
+layers.py). Three details
 here are non-standard and must match exactly for the parity check:
 
 1. LayerNorm applies `(1 + scale)`, not `scale` (see MLLayerNorm).

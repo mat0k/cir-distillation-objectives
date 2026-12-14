@@ -4,6 +4,7 @@ __pycache__/
 venv/
 data/*
 !data/README.md
+!data/lasco_distill_subset_qids.txt
 models/
 results/training/
 checkpoints/

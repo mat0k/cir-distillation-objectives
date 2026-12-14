@@ -1,0 +1,9 @@
+teacher,encoder,clean,teacher_alone_fiq_r10,ce_mse_fiq_r10,ce_mse_rs1,ce_mse_config,sp_fiq_r10,sp_rs1,sp_config
+none (contrastive FT),-,-,-,25.71,53.07,configs/training/lasco_finetune_v2.yaml,25.71,53.07,configs/training/lasco_finetune_v2.yaml
+Qwen3-VL-Reranker-2B,cross,no,n/a,24.61,49.70,configs/training/lasco_distill_ce_mse_lam05_norm.yaml,n/a,n/a,-
+LamRA-Rank-7B,cross,no,n/a,25.52,52.76,configs/training/lasco_distill_lamra_ce_mse.yaml,n/a,n/a,-
+LamRA-Ret-7B,dual,no,53.07,25.43,51.97,configs/training/lasco_distill_lamra_ret_ce_mse.yaml,27.42,57.24,configs/training/lasco_distill_lamra_ret_sp_random_long_w3000.yaml
+BGE-VL-MLLM-S1,dual,yes,35.82,25.48,52.67,configs/training/lasco_distill_bge_vl_ce_mse.yaml,27.46,55.80,configs/training/lasco_distill_bge_vl_sp_w3000.yaml
+BGE-VL-base,dual,yes,32.36,n/a,n/a,-,26.87,55.08,configs/training/lasco_distill_teacher_bge_vl_base_sp.yaml
+CLIP ViT-L/14,image,yes,n/a,n/a,n/a,-,26.03,53.72,configs/training/lasco_distill_teacher_clip_l14_sp.yaml
+CLIP ViT-B/16,image,yes,n/a,n/a,n/a,-,26.19,53.70,configs/training/lasco_distill_teacher_clip_b16_sp.yaml

@@ -5,21 +5,33 @@ source and placed under `data/` with the layout below; the paths in `configs/` a
 
 | Dataset | Used for | Layout expected |
 |---|---|---|
-| **LaSCo** | training (a fixed random subset of 40,000 of its 359,268 triplets) | `data/lasco/lasco_train.json`, `lasco_val.json`, `lasco_val_corpus.json`, `images/` (COCO train2014 and val2014) |
+| **LaSCo** | training (a fixed subset of 40,000 of its 359,268 training triplets) | `data/lasco/lasco_train.json`, `lasco_val.json`, `lasco_val_corpus.json`, `images/` (COCO train2014 and val2014) |
 | **Fashion-IQ** | evaluation, validation split | `data/fashioniq/captions/`, `image_splits/`, `images/` |
 | **CIRR** | evaluation, validation split and test server | `data/cirr/captions/`, `image_splits/`, `images/` |
 | **CIRCO** | evaluation, test server (COCO unlabeled2017 gallery) | `data/circo/annotations/`, `images/` |
 
 LaSCo and CIRCO reuse COCO images, so the COCO downloads can be shared between them.
 
-Derived files, produced by the precompute scripts rather than downloaded:
+## The 40K training subset
+
+`data/lasco_distill_subset_qids.txt` lists the LaSCo query ids of the training subset,
+in order. Every run and every teacher cache is aligned to this order. Rebuild the subset
+from the official LaSCo training annotations with
+
+```bash
+python scripts/build_distill_subset.py      # -> data/lasco/distill_subset.json
+```
+
+## Derived files
+
+Produced by the precompute scripts (see the main README), not downloaded:
 
 | File | Produced by | Used by |
 |---|---|---|
-| `data/lasco/distill_subset.json` | the 40k subset draw | every training run |
-| `data/lasco/teacher_scores_*.json` | `scripts/precompute_*_scores*.py` | response-based objectives |
-| `data/lasco/*_cand_emb.pt` | `scripts/precompute_bge_vl_cand_emb.py` | feature- and relation-based objectives |
-| `data/lasco/relation_groups_*.json` | `scripts/build_relation_groups.py` | relation-based objectives |
-
-Model weights (the students' initial checkpoints and the teachers) go under `models/` and
-come from their original releases; none are included here.
+| `data/lasco/distill_subset.json` | `scripts/build_distill_subset.py` | every training run |
+| `data/lasco/bge_vl_cand_emb.pt` | `scripts/precompute_bge_vl_cand_emb.py` | feature- and relation-based objectives |
+| `data/lasco/bge_vl_query_emb.pt`, `teacher_scores_bge_vl.json` | `scripts/precompute_bge_vl_scores.py` | response-based objectives; feature regression (query side) |
+| `data/lasco/teacher_scores_qwen.json` | `scripts/precompute_teacher_scores.py` | Qwen3-VL-Reranker teacher (Table 5) |
+| `data/lasco/teacher_scores_lamra.json` | `scripts/precompute_teacher_scores_lamra.py` | LamRA-Rank teacher (Table 5) |
+| `data/lasco/teacher_scores_lamra_ret.json`, `lamra_ret_{cand,query}_emb.pt` | `scripts/precompute_teacher_scores_lamra_ret.py` | LamRA-Ret teacher (Table 5) |
+| `data/lasco/{clip_b16,clip_l14,bge_vl_base}_cand_emb.pt` | `scripts/precompute_image_encoder_cand_emb.py` | image-encoder teacher control (Table 5) |

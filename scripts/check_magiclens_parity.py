@@ -5,6 +5,10 @@ Scenic, which pins its own JAX/TensorFlow versions), so this runs as separate
 subcommands against separate interpreters and exchanges plain `.npz` files.
 Imports are deliberately lazy so each subcommand only loads what it needs.
 
+Requires the official release cloned next to this repo's code:
+
+    git clone https://github.com/google-deepmind/magiclens magiclens_reference
+
     # 1. fixed inputs (main env -- uses open_clip's tokenizer)
     python3 scripts/check_magiclens_parity.py emit --output /tmp/ml_inputs.npz
 

@@ -10,3 +10,6 @@ einops>=0.7
 ftfy>=6.2
 regex>=2024.0.0
 open_clip_torch>=2.24
+pyyaml>=6.0
+flax>=0.8              # scripts/convert_magiclens_weights.py (reads the official MagicLens checkpoint)
+qwen-vl-utils>=0.0.8   # LamRA-Ret / LamRA-Rank teachers only

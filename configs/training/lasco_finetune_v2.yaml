@@ -40,13 +40,6 @@ data:
     annotations: data/lasco/lasco_train.json
     images_dir: data/lasco/images
 
-# ── Distillation placeholders (Setting 2) ─────────────────────────────────────
-distillation:
-  soft_labels_path: null
-  reranker_config: configs/reranker/qwen3vl_reranker_2b.yaml
-  temperature: 4.0
-  alpha: 0.5
-
 evaluation:
   datasets: [fashioniq, cirr]
   batch_size: 64

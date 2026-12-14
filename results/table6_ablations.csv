@@ -1,0 +1,11 @@
+student,setting,epoch,config,fiq_r5,fiq_r10,cirr_r1,cirr_rs1
+VISTA,seeds 42/43/44 (mean+-std),7/8/5,"configs/training/lasco_distill_bge_vl_sp_w3000.yaml --seed {42,43,44}",21.11+-0.07,27.51+-0.05,25.42+-0.00,55.86+-0.06
+VISTA,lambda_con=1.0,7,configs/training/lasco_distill_bge_vl_sp_w3000.yaml,21.16,27.46,25.42,55.80
+VISTA,lambda_con=0.3,10,configs/training/lasco_distill_bge_vl_sp_ce0.3.yaml,21.09,27.63,25.76,55.35
+VISTA,lambda_con=0.1,9,configs/training/lasco_distill_bge_vl_sp_ce0.1.yaml,20.82,27.06,24.59,53.46
+VISTA,lambda_con=0.03,8,configs/training/lasco_distill_bge_vl_sp_ce0.03.yaml,19.64,26.10,22.89,50.85
+MagicLens-B,seeds 42/43/44 (mean+-std),1/1/1,"configs/training/lasco_distill_magiclens_bge_vl_sp_ce0.1.yaml --seed {42,43,44}",20.47+-0.06,27.60+-0.09,32.65+-0.02,69.90+-0.10
+MagicLens-B,lambda_con=1.0,1,configs/training/lasco_distill_magiclens_bge_vl_sp_w3000.yaml,19.15,25.88,31.79,69.17
+MagicLens-B,lambda_con=0.3,1,configs/training/lasco_distill_magiclens_bge_vl_sp_ce0.3.yaml,19.85,26.94,32.62,69.86
+MagicLens-B,lambda_con=0.1,1,configs/training/lasco_distill_magiclens_bge_vl_sp_ce0.1.yaml,20.40,27.52,32.62,69.79
+MagicLens-B,lambda_con=0.03,2,configs/training/lasco_distill_magiclens_bge_vl_sp_ce0.03.yaml,19.72,27.04,32.31,69.94

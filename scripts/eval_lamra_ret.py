@@ -5,14 +5,14 @@ retriever distillation versus the VISTA student.
 
 It REUSES the existing dataset readers and metric functions:
   - src/datasets/{fashioniq,cirr}.py        (raw PIL + raw caption, no transforms)
-  - src/evaluation/fashioniq_eval.compute_fashioniq_metrics
-  - src/evaluation/cirr_eval.compute_cirr_metrics
+  - compute_fashioniq_metrics in src/evaluation/fashioniq_eval.py
+  - compute_cirr_metrics in src/evaluation/cirr_eval.py
 and only swaps in LamRA-native encoding (src/retrievers/lamra_ret_retriever.py).
 
 Nothing in the VISTA path is touched. Results are written as JSON to
 results/lamra_ret/lamra_ret_zeroshot/.
 
-Usage (full run is GPU-heavy -> submit via jobs/retriever/eval_lamra_ret_a100.sbatch):
+Usage (the full run needs a large GPU):
   python scripts/eval_lamra_ret.py --dataset both --batch-size 8
   python scripts/eval_lamra_ret.py --dataset cirr --limit-queries 50 --limit-index 500   # smoke
 """

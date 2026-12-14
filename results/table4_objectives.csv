@@ -1,0 +1,23 @@
+student,family,objective,epoch,config,fiq_r10,fiq_r50,cirr_r1,cirr_rs1
+VISTA,Reference,zero-shot,-,-,24.04,41.17,20.15,46.89
+VISTA,Reference,contrastive FT,1,configs/training/lasco_finetune_v2.yaml,25.71,44.08,24.19,53.08
+VISTA,Response,MarginMSE,4,configs/training/lasco_distill_bge_vl_mse.yaml,26.03,44.15,25.61,53.49
+VISTA,Response,KL,5,configs/training/lasco_distill_bge_vl_kl.yaml,26.31,44.35,27.06,54.72
+VISTA,Response,ListMLE,3,configs/training/lasco_distill_bge_vl_listmle.yaml,25.53,43.87,25.37,53.71
+VISTA,Response,CE+MSE,1,configs/training/lasco_distill_bge_vl_ce_mse.yaml,25.48,43.78,23.93,52.55
+VISTA,Feature,Feature regression,9,configs/training/lasco_distill_bge_vl_feature.yaml,26.14,45.04,25.33,54.19
+VISTA,Feature,CRD-N,4,configs/training/lasco_distill_bge_vl_crd.yaml,27.15,46.09,26.02,54.70
+VISTA,Relation,SP,7,configs/training/lasco_distill_bge_vl_sp_w3000.yaml,27.46,46.54,26.29,55.49
+VISTA,Relation,RKD,2,configs/training/lasco_distill_bge_vl_rkd_bs128.yaml,27.09,45.41,25.86,54.31
+VISTA,Relation,CRD-P,7,configs/training/lasco_distill_bge_vl_crd_p.yaml,25.91,44.60,24.72,53.01
+MagicLens-B,Reference,zero-shot,-,-,25.90,48.41,29.52,67.35
+MagicLens-B,Reference,contrastive FT,1,configs/training/lasco_contrastive_magiclens.yaml,25.35,45.56,31.45,62.00
+MagicLens-B,Response,MarginMSE,1,configs/training/lasco_distill_magiclens_bge_vl_mse.yaml,25.77,45.93,31.23,63.76
+MagicLens-B,Response,KL,4,configs/training/lasco_distill_magiclens_bge_vl_kl.yaml,26.90,47.70,32.94,63.95
+MagicLens-B,Response,ListMLE,2,configs/training/lasco_distill_magiclens_bge_vl_listmle.yaml,23.25,44.54,29.28,63.40
+MagicLens-B,Response,CE+MSE,1,configs/training/lasco_distill_magiclens_bge_vl_ce_mse.yaml,24.44,44.86,29.52,63.95
+MagicLens-B,Feature,Feature regression,8,configs/training/lasco_distill_magiclens_bge_vl_feature.yaml,26.65,48.83,32.22,66.65
+MagicLens-B,Feature,CRD-N,1,configs/training/lasco_distill_magiclens_bge_vl_crd.yaml,25.42,46.84,30.19,66.96
+MagicLens-B,Relation,SP,1,configs/training/lasco_distill_magiclens_bge_vl_sp_ce0.1.yaml,27.52,49.57,31.88,68.27
+MagicLens-B,Relation,RKD,1,configs/training/lasco_distill_magiclens_bge_vl_rkd_bs128.yaml,26.81,48.94,31.61,67.98
+MagicLens-B,Relation,CRD-P,1,configs/training/lasco_distill_magiclens_bge_vl_crd_p.yaml,27.23,49.24,31.76,68.05

@@ -1,0 +1,6 @@
+student,method,epoch,config,fiq_r5,fiq_r10,fiq_r50,cirr_r1,cirr_r5,cirr_r10,cirr_rs1,circo_map5,circo_map10,circo_map50
+VISTA,zero-shot,-,-,18.38,24.04,41.17,20.15,49.18,63.21,46.89,15.65,16.62,19.24
+VISTA,contrastive FT,1,configs/training/lasco_finetune_v2.yaml,19.55,25.71,44.08,24.19,54.34,68.02,53.08,17.67,18.43,21.25
+VISTA,SP distillation,7,configs/training/lasco_distill_bge_vl_sp_w3000.yaml,21.16,27.46,46.54,26.29,56.53,69.61,55.49,20.03,21.07,23.88
+MagicLens-B,zero-shot,-,-,19.36,25.90,48.41,29.52,59.61,72.63,67.35,22.53,23.34,26.14
+MagicLens-B,SP distillation,1,configs/training/lasco_distill_magiclens_bge_vl_sp_ce0.1.yaml,20.40,27.52,49.57,31.88,62.27,73.71,68.27,26.88,27.83,31.03

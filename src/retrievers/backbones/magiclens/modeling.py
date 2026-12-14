@@ -1,15 +1,14 @@
 """PyTorch port of MagicLens (Zhang et al., ICML'24).
 
-Ported from the official JAX/Flax release (see magiclens_reference/model.py
-for the source of truth this was built from). No pretrained weights are
-loaded here — this only defines the architecture. Weight conversion from
-the official checkpoint happens in a separate script (added in a later
-step), and must pass a parity check against the original JAX model before
-this is trusted.
+Ported from the official JAX/Flax release (https://github.com/google-deepmind/magiclens,
+model.py). No pretrained weights are loaded here — this only defines the
+architecture. scripts/convert_magiclens_weights.py converts the official
+checkpoint and scripts/check_magiclens_parity.py checks the result against the
+original JAX model.
 
 Candidate/gallery images use the *same* fusion path as queries, with an
 empty-string instruction — this matches the official eval protocol
-(magiclens_reference/data_utils.py uses `tokenizer("")` for index images),
+(the official data_utils.py uses `tokenizer("")` for index images),
 not a plain CLIP image embedding.
 """
 
@@ -40,7 +39,7 @@ CONTEXT_LENGTH = 77
 class MagicLensImagePreprocess:
     """Reproduces the official MagicLens evaluation preprocessing.
 
-    Faithful to `magiclens_reference/data_utils.py::process_img` followed by
+    Faithful to the official `data_utils.py::process_img` followed by
     `model.py::_preprocess_images`. Two details are unusual and load-bearing:
 
     1. Pixels are scaled by the image's OWN maximum value, not by 255. A frame

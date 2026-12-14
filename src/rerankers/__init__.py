@@ -1,7 +1,7 @@
 try:
 	from .lamra_rank import LamRARanker
 except ModuleNotFoundError:
-	# lamra_rank.py may be added later during staged implementation.
+	# Optional: needs qwen_vl_utils, used only by the LamRA-Rank teacher.
 	LamRARanker = None
 
 try:
@@ -9,11 +9,7 @@ try:
 except ModuleNotFoundError:
 	Qwen3VLRanker = None
 
-from .factory import build_reranker_from_config, resolve_reranker_type
-
 __all__ = [
 	"LamRARanker",
 	"Qwen3VLRanker",
-	"build_reranker_from_config",
-	"resolve_reranker_type",
 ]

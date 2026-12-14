@@ -1,7 +1,9 @@
 """
-Retriever trainer — supports two training modes:
-  - contrastive   : InfoNCE on LaSCo triplets (Setting 1)
-  - distillation  : KD from Qwen3-VL-2B soft labels (Setting 2, placeholder)
+Retriever trainer — two training modes, selected by `training_mode` in a config:
+  - contrastive   : InfoNCE on LaSCo triplets (the contrastive fine-tuning reference)
+  - distillation  : contrastive term + one distillation objective, selected by
+                    `distillation.loss` (margin_mse, kl_div, list_mle, combined,
+                    feature, crd, sp, rkd), with teacher supervision precomputed offline
 """
 
 import json
@@ -18,17 +20,12 @@ from torch.utils.data import DataLoader
 from transformers import get_cosine_schedule_with_warmup
 
 from src.datasets.lasco import build_lasco_dataset
-from src.datasets.benchmark_contrastive import build_benchmark_contrastive_dataset
-from src.datasets.benchmark_sp_distill import build_benchmark_sp_distill_dataset
 from src.datasets.lasco_distill import build_lasco_distill_dataset
-from src.datasets.lasco_relation_distill import build_lasco_relation_distill_dataset
 from src.datasets.lasco_sp_distill import build_lasco_sp_distill_dataset
-from src.datasets.benchmark_distill import build_benchmark_distill_dataset
 from src.retrievers.backbones.vista.modeling import Visualized_BGE
 from src.retrievers.vista_retriever import VistaImageProcessor
 from src.training.collator import LaSCoCollator
 from src.training.distill_collator import DistillCollator
-from src.training.relation_collator import RelationCollator
 from src.training.cluster_batch_sampler import ClusterBatchSampler
 from src.training.sp_collator import SPCollator
 from src.utils.io import save_to_json
@@ -187,69 +184,6 @@ def _build_distill_dataloader(backbone: Visualized_BGE, cfg: dict) -> DataLoader
             persistent_workers=tc["num_workers"] > 0,
         )
 
-    if "benchmark_sp_distill" in data_cfg:
-        # SUPERVISED (in-domain) counterpart of lasco_sp_distill: same sampler,
-        # collator and losses, FashionIQ/CIRR triplets instead of LaSCo.
-        dc = data_cfg["benchmark_sp_distill"]
-        dataset = build_benchmark_sp_distill_dataset(
-            triplets_path=dc["triplets_path"],
-            teacher_cand_emb_path=dc["teacher_cand_emb_path"],
-            fashioniq_images_dir=dc.get("fashioniq_images_dir"),
-            cirr_images_dir=dc.get("cirr_images_dir"),
-            cluster_labels_path=dc.get("cluster_labels_path"),  # None -> random floor
-            image_transform=image_transform,
-            caption_transform=tokenize,
-            max_length_tokenizer=77,
-            teacher_query_emb_path=dc.get("teacher_query_emb_path"),
-        )
-        sampler = ClusterBatchSampler(
-            cluster_ids=dataset.cluster_ids,
-            batch_size=tc["batch_size"],
-            n_items=len(dataset),
-            shuffle=True,
-            seed=cfg.get("seed", 42),
-            target_ids=dataset.target_ids,
-            unique_per_batch=bool(dc.get("unique_per_batch", False)),
-        )
-        logger.info(
-            f"Benchmark SP distill dataset loaded: {len(dataset):,} pairs | "
-            f"{len(sampler):,} batches of size {tc['batch_size']} "
-            f"({'random floor' if dataset.cluster_ids is None else 'clustered'})"
-        )
-        return DataLoader(
-            dataset,
-            batch_sampler=sampler,
-            num_workers=tc["num_workers"],
-            collate_fn=SPCollator(),
-            pin_memory=True,
-            persistent_workers=tc["num_workers"] > 0,
-        )
-
-    if "lasco_relation_distill" in data_cfg:
-        dc = data_cfg["lasco_relation_distill"]
-        dataset = build_lasco_relation_distill_dataset(
-            subset_path=dc["subset_path"],
-            matrix_path=dc["matrix_path"],
-            images_dir=dc["images_dir"],
-            image_transform=image_transform,
-            caption_transform=tokenize,
-            max_length_tokenizer=77,
-        )
-        logger.info(
-            f"LaSCo relation distill dataset loaded: {len(dataset):,} groups "
-            f"of size {dataset.group_size}"
-        )
-        return DataLoader(
-            dataset,
-            batch_size=tc["batch_size"],          # = groups per step
-            shuffle=True,
-            num_workers=tc["num_workers"],
-            collate_fn=RelationCollator(),
-            pin_memory=True,
-            drop_last=True,
-            persistent_workers=tc["num_workers"] > 0,
-        )
-
     if "lasco_distill" in data_cfg:
         dc = data_cfg["lasco_distill"]
         dataset = build_lasco_distill_dataset(
@@ -262,23 +196,9 @@ def _build_distill_dataloader(backbone: Visualized_BGE, cfg: dict) -> DataLoader
         )
         logger.info(f"LaSCo distill dataset loaded: {len(dataset):,} triplets")
 
-    elif "benchmark_distill" in data_cfg:
-        dc = data_cfg["benchmark_distill"]
-        dataset = build_benchmark_distill_dataset(
-            triplets_path=dc["triplets_path"],
-            scores_path=dc["scores_path"],
-            fashioniq_images_dir=dc.get("fashioniq_images_dir"),
-            cirr_images_dir=dc.get("cirr_images_dir"),
-            image_transform=image_transform,
-            caption_transform=tokenize,
-            max_length_tokenizer=77,
-        )
-        logger.info(f"Benchmark distill dataset loaded: {len(dataset):,} triplets (FashionIQ + CIRR)")
-
     else:
         raise ValueError(
-            "cfg['data'] must contain 'lasco_distill', 'benchmark_distill', "
-            "'lasco_sp_distill', 'benchmark_sp_distill' or 'lasco_relation_distill' "
+            "cfg['data'] must contain 'lasco_distill' or 'lasco_sp_distill' "
             f"for distillation mode. Got keys: {list(data_cfg.keys())}"
         )
 
@@ -303,31 +223,15 @@ def _build_dataloader(backbone: Visualized_BGE, cfg: dict) -> DataLoader:
     def tokenize(text, **kwargs):
         return backbone.tokenizer(text, **kwargs)
 
-    if "benchmark_contrastive" in data_cfg:
-        dc = data_cfg["benchmark_contrastive"]
-        dataset = build_benchmark_contrastive_dataset(
-            triplets_path=dc["triplets_path"],
-            fashioniq_images_dir=dc.get("fashioniq_images_dir"),
-            cirr_images_dir=dc.get("cirr_images_dir"),
-            sources=dc.get("sources"),
-            image_transform=image_transform,
-            caption_transform=tokenize,
-            max_length_tokenizer=77,
-        )
-        logger.info(
-            f"Benchmark contrastive dataset loaded: {len(dataset):,} triplets "
-            f"(sources={dc.get('sources')})"
-        )
-    else:
-        dc = data_cfg["lasco"]
-        dataset = build_lasco_dataset(
-            annotations_path=dc["annotations"],
-            images_dir=dc["images_dir"],
-            image_transform=image_transform,
-            caption_transform=tokenize,
-            max_length_tokenizer=77,
-        )
-        logger.info(f"LaSCo dataset loaded: {len(dataset):,} triplets")
+    dc = data_cfg["lasco"]
+    dataset = build_lasco_dataset(
+        annotations_path=dc["annotations"],
+        images_dir=dc["images_dir"],
+        image_transform=image_transform,
+        caption_transform=tokenize,
+        max_length_tokenizer=77,
+    )
+    logger.info(f"LaSCo dataset loaded: {len(dataset):,} triplets")
 
     return DataLoader(
         dataset,
@@ -523,10 +427,7 @@ class Trainer:
             )
 
         # Feature-based KD (FitNets/EmbedDistill-style embedding matching).
-        # mode="up"  -> trainable Linear(student -> teacher), alignment in teacher space.
-        # mode="none"-> teacher pre-projected offline to student dim; ZERO trainable
-        #               projection, so the loss lands on the student's native
-        #               retrieval embedding and absorption is impossible.
+        # mode="up" -> trainable Linear(student -> teacher), alignment in teacher space.
         self.feature_projector = None
         if self.cfg.get("distillation", {}).get("loss") == "feature":
             from src.training.feature_projector import FeatureProjector
@@ -677,11 +578,6 @@ class Trainer:
         dist_cfg = self.cfg.get("distillation", {})
         loss_type = dist_cfg.get("loss", "margin_mse")
 
-        if loss_type == "relation":
-            return self._relation_train_epoch(
-                backbone, loader, optimizer, scheduler, epoch, steps_per_epoch
-            )
-
         if loss_type == "sp":
             return self._sp_train_epoch(
                 backbone, loader, optimizer, scheduler, epoch, steps_per_epoch
@@ -694,11 +590,6 @@ class Trainer:
 
         if loss_type == "crd":
             return self._crd_train_epoch(
-                backbone, loader, optimizer, scheduler, epoch, steps_per_epoch
-            )
-
-        if loss_type == "relation_joint":
-            return self._relation_joint_train_epoch(
                 backbone, loader, optimizer, scheduler, epoch, steps_per_epoch
             )
 
@@ -853,141 +744,6 @@ class Trainer:
             )
         else:
             logger.info(f"[Epoch {epoch:02d}] distill_avg_loss={avg_loss:.4f}")
-        return result
-
-    def _relation_train_epoch(
-        self,
-        backbone: Visualized_BGE,
-        loader: DataLoader,
-        optimizer: AdamW,
-        scheduler: Any,
-        epoch: int,
-        steps_per_epoch: int,
-    ) -> dict[str, float]:
-        """Relation-based (group-matrix) distillation.
-
-        For each group of G queries sharing a pool of G candidates, the student
-        builds a G x G cosine-similarity matrix and is trained to reproduce the
-        STRUCTURE of the teacher's G x G relevance matrix via:
-          - row-wise KL  : per query,     distribution over candidates  (q -> c)
-          - col-wise KL  : per candidate, distribution over queries      (c -> q)
-          - contrastive  : cross-entropy with diagonal labels (in-group negatives)
-
-        total = lambda_contrastive * CE + row_weight * KL_row + col_weight * KL_col
-
-        Set col_weight=0 to recover a pure row-wise (response-style) listwise
-        objective — the ablation that isolates the relational (column) signal.
-        """
-        dist_cfg = self.cfg.get("distillation", {})
-        kl_temp = float(dist_cfg.get("kl_temperature", 1.0))
-        row_weight = float(dist_cfg.get("row_weight", 1.0))
-        col_weight = float(dist_cfg.get("col_weight", 1.0))
-        lambda_contrastive = float(dist_cfg.get("lambda_contrastive", 0.2))
-        contrastive_temp = float(dist_cfg.get("contrastive_temperature", 0.02))
-        # Per-row/col standardisation of teacher+student before the KL terms.
-        # The teacher matrix (qwen3vl_p_yes) is compressed to ~0.03-0.11, so its
-        # softmax is ~uniform (entropy ratio 1.0) and the KD signal vanishes;
-        # z-scoring restores usable structure. CE always uses raw cosine sims.
-        normalize_distill = bool(dist_cfg.get("normalize_scores", False))
-
-        device = backbone.device
-        total_loss = total_row = total_col = total_ce = 0.0
-        optimizer.zero_grad()
-
-        for step, batch in enumerate(loader, start=1):
-            B, G = batch.teacher_matrix.shape[:2]
-            ref = batch.ref_images.to(device, non_blocking=True)       # [B, G, C, H, W]
-            cand = batch.cand_images.to(device, non_blocking=True)     # [B, G, C, H, W]
-            input_ids = batch.input_ids.to(device, non_blocking=True)  # [B, G, T]
-            attention_mask = batch.attention_mask.to(device, non_blocking=True)
-            teacher = batch.teacher_matrix.to(device, non_blocking=True)  # [B, G, G]
-
-            C, H, W = ref.shape[2:]
-            T = input_ids.shape[-1]
-            ref_flat = ref.view(B * G, C, H, W)
-            cand_flat = cand.view(B * G, C, H, W)
-            texts = {
-                "input_ids": input_ids.view(B * G, T),
-                "attention_mask": attention_mask.view(B * G, T),
-            }
-
-            with torch.autocast("cuda", dtype=self.amp_dtype, enabled=self.use_amp):
-                q_emb = backbone.encode_mm(ref_flat, texts).view(B, G, -1)  # [B, G, d]
-                c_emb = backbone.encode_image(cand_flat).view(B, G, -1)     # [B, G, d]
-
-                # Student G x G cosine-similarity matrix per group
-                student = torch.bmm(q_emb, c_emb.transpose(1, 2))          # [B, G, G]
-
-                # Raw cosine rows/cols (CE uses these; KL may use z-scored copies)
-                s_rows_raw = student.reshape(B * G, G)
-                s_cols_raw = student.transpose(1, 2).reshape(B * G, G)
-                t_rows = teacher.reshape(B * G, G)
-                t_cols = teacher.transpose(1, 2).reshape(B * G, G)
-
-                if normalize_distill:
-                    s_rows, t_rows = _zscore(s_rows_raw), _zscore(t_rows)
-                    s_cols, t_cols = _zscore(s_cols_raw), _zscore(t_cols)
-                else:
-                    s_rows, s_cols = s_rows_raw, s_cols_raw
-
-                # row-wise KL: per query over candidates
-                kl_row = F.kl_div(
-                    F.log_softmax(s_rows / kl_temp, dim=-1),
-                    F.softmax(t_rows / kl_temp, dim=-1),
-                    reduction="batchmean",
-                )
-
-                # col-wise KL: per candidate over queries (transpose first)
-                kl_col = F.kl_div(
-                    F.log_softmax(s_cols / kl_temp, dim=-1),
-                    F.softmax(t_cols / kl_temp, dim=-1),
-                    reduction="batchmean",
-                )
-
-                # contrastive CE: diagonal is the positive within each group.
-                # Always on raw cosine sims — normalisation must not touch this.
-                labels = torch.arange(G, device=device).repeat(B)         # [B*G]
-                ce = F.cross_entropy(s_rows_raw / contrastive_temp, labels)
-
-                loss = (
-                    lambda_contrastive * ce
-                    + row_weight * kl_row
-                    + col_weight * kl_col
-                ) / self.grad_accum
-
-            loss.backward()
-            total_loss += loss.item() * self.grad_accum
-            total_row += kl_row.item()
-            total_col += kl_col.item()
-            total_ce += ce.item()
-
-            if step % self.grad_accum == 0 or step == steps_per_epoch:
-                torch.nn.utils.clip_grad_norm_(backbone.parameters(), self.max_grad_norm)
-                optimizer.step()
-                scheduler.step()
-                optimizer.zero_grad()
-
-            if step % self.log_every == 0:
-                lr = scheduler.get_last_lr()[0]
-                logger.info(
-                    f"[Epoch {epoch:02d} | Step {step:05d}/{steps_per_epoch}] "
-                    f"relation_loss={loss.item() * self.grad_accum:.4f}  "
-                    f"row_kl={kl_row.item():.4f}  col_kl={kl_col.item():.4f}  "
-                    f"ce={ce.item():.4f}  lr={lr:.2e}"
-                )
-
-        avg_loss = total_loss / steps_per_epoch
-        result = {
-            "avg_loss": avg_loss,
-            "avg_row_kl": total_row / steps_per_epoch,
-            "avg_col_kl": total_col / steps_per_epoch,
-            "avg_contrastive_loss": total_ce / steps_per_epoch,
-        }
-        logger.info(
-            f"[Epoch {epoch:02d}] relation_avg_loss={avg_loss:.4f}  "
-            f"row_kl={result['avg_row_kl']:.4f}  col_kl={result['avg_col_kl']:.4f}  "
-            f"ce={result['avg_contrastive_loss']:.4f}"
-        )
         return result
 
     def _sp_train_epoch(
@@ -1332,11 +1088,7 @@ class Trainer:
         sides L2-normalized it equals 2 - 2*cos in [0, 4] — dimension-independent,
         which keeps feat_weight sane (see feature_projector.squared_l2).
 
-        Two modes, opposed by design to diagnose projector ABSORPTION:
-          up   : q_hat = normalize(W_q @ q_s) in TEACHER space (trainable head).
-          none : q_hat = q_s, the student's NATIVE retrieval embedding, matched
-                 against an offline-projected teacher. No trainable projection,
-                 so the head cannot absorb the alignment.
+        q_hat = normalize(W_q @ q_s), in the TEACHER's space (trainable head).
 
         Logged per step: the two loss terms AND the mean student-teacher cosine,
         so absorption (feat loss falling while recall stays flat) is visible early.
@@ -1387,8 +1139,7 @@ class Trainer:
                 ce_logits = ce_logits.masked_fill(dup, float("-inf"))
                 ce = F.cross_entropy(ce_logits, labels)
 
-                # Embedding matching. In mode="none" project_* is identity, so the
-                # loss lands on exactly the embedding retrieval uses.
+                # Embedding matching through the trainable heads.
                 feat = q.new_zeros(())
                 cos_q = cos_c = 0.0
                 if align_cand:
@@ -1436,117 +1187,6 @@ class Trainer:
             f"[Epoch {epoch:02d}] feat_avg_loss={result['avg_loss']:.4f}  "
             f"ce={result['avg_contrastive_loss']:.4f}  feat={result['avg_feat']:.4f}  "
             f"cos_q={result['avg_cos_query']:.4f}  cos_c={result['avg_cos_candidate']:.4f}"
-        )
-        return result
-
-    def _relation_joint_train_epoch(
-        self,
-        backbone: Visualized_BGE,
-        loader: DataLoader,
-        optimizer: AdamW,
-        scheduler: Any,
-        epoch: int,
-        steps_per_epoch: int,
-    ) -> dict[str, float]:
-        """Joint relation distillation: SP + RKD (distance + angle), sharing one
-        batch of target images and the same CE anchor on true positives. Tests
-        whether two complementary relational signals stack.
-
-          L = lambda_ce*CE + sp_weight*SP
-              + rkd_dist_weight*RKD_dist + rkd_angle_weight*RKD_angle
-
-        SP  = ||rownorm(G_t) - rownorm(G_s)||_F^2 / N^2   (pairwise similarity)
-        RKD = smooth_l1 on mean-normalised pairwise distances + triplet angles.
-        Set any weight to 0 to drop that term. Reuses the SP dataset/collator.
-        """
-        dc = self.cfg.get("distillation", {})
-        sp_weight = float(dc.get("sp_weight", 3000.0))
-        w_dist = float(dc.get("rkd_dist_weight", 500.0))
-        w_angle = float(dc.get("rkd_angle_weight", 500.0))
-        lambda_ce = float(dc.get("lambda_contrastive", 1.0))
-        contrastive_temp = float(dc.get("contrastive_temperature", 0.02))
-
-        def _rkd_distance(s, t, off):
-            ds, dt = torch.cdist(s, s), torch.cdist(t, t)
-            ds = ds / ds[off].mean().clamp_min(1e-6)
-            dt = dt / dt[off].mean().clamp_min(1e-6)
-            return F.smooth_l1_loss(ds[off], dt[off])
-
-        def _rkd_angle(s, t):
-            def ang(x):
-                e = F.normalize(x.unsqueeze(0) - x.unsqueeze(1), dim=-1)
-                return torch.einsum("ijd,kjd->ijk", e, e)
-            return F.smooth_l1_loss(ang(s.float()), ang(t.float()))
-
-        device = backbone.device
-        total_loss = total_ce = total_sp = total_d = total_a = 0.0
-        optimizer.zero_grad()
-
-        for step, batch in enumerate(loader, start=1):
-            ref = batch.ref_images.to(device, non_blocking=True)
-            tgt = batch.target_images.to(device, non_blocking=True)
-            texts = {
-                "input_ids": batch.input_ids.to(device, non_blocking=True),
-                "attention_mask": batch.attention_mask.to(device, non_blocking=True),
-            }
-            teacher = batch.teacher_target_emb.to(device, non_blocking=True)  # [N, d_t]
-            N = teacher.shape[0]
-            off = ~torch.eye(N, dtype=torch.bool, device=device)
-
-            ids = batch.target_ids
-            dup = torch.zeros(N, N, dtype=torch.bool, device=device)
-            for i in range(N):
-                for j in range(N):
-                    if i != j and ids[i] == ids[j]:
-                        dup[i, j] = True
-
-            with torch.autocast("cuda", dtype=self.amp_dtype, enabled=self.use_amp):
-                q = backbone.encode_mm(ref, texts)      # [N, d_s]
-                c = backbone.encode_image(tgt)           # [N, d_s]
-
-                logits = ((q @ c.T) / contrastive_temp).masked_fill(dup, float("-inf"))
-                ce = F.cross_entropy(logits, torch.arange(N, device=device))
-
-                G_s = F.normalize(c @ c.T, p=2, dim=1)
-                G_t = F.normalize(teacher @ teacher.T, p=2, dim=1)
-                sp = ((G_t - G_s) ** 2).sum() / (N * N)
-
-                l_dist = _rkd_distance(c.float(), teacher.float(), off)
-                l_angle = _rkd_angle(c, teacher)
-
-                loss = (
-                    lambda_ce * ce + sp_weight * sp
-                    + w_dist * l_dist + w_angle * l_angle
-                ) / self.grad_accum
-
-            loss.backward()
-            total_loss += loss.item() * self.grad_accum
-            total_ce += ce.item(); total_sp += sp.item()
-            total_d += l_dist.item(); total_a += l_angle.item()
-
-            if step % self.grad_accum == 0 or step == steps_per_epoch:
-                torch.nn.utils.clip_grad_norm_(backbone.parameters(), self.max_grad_norm)
-                optimizer.step(); scheduler.step(); optimizer.zero_grad()
-
-            if step % self.log_every == 0:
-                lr = scheduler.get_last_lr()[0]
-                logger.info(
-                    f"[Epoch {epoch:02d} | Step {step:05d}/{steps_per_epoch}] "
-                    f"joint_loss={loss.item() * self.grad_accum:.4f}  ce={ce.item():.4f}  "
-                    f"sp={sp.item():.5f}  dist={l_dist.item():.4f}  angle={l_angle.item():.4f}  lr={lr:.2e}"
-                )
-
-        result = {
-            "avg_loss": total_loss / steps_per_epoch,
-            "avg_contrastive_loss": total_ce / steps_per_epoch,
-            "avg_sp": total_sp / steps_per_epoch,
-            "avg_rkd_dist": total_d / steps_per_epoch,
-            "avg_rkd_angle": total_a / steps_per_epoch,
-        }
-        logger.info(
-            f"[Epoch {epoch:02d}] joint_avg_loss={result['avg_loss']:.4f}  "
-            f"ce={result['avg_contrastive_loss']:.4f}  sp={result['avg_sp']:.5f}  "
-            f"dist={result['avg_rkd_dist']:.4f}  angle={result['avg_rkd_angle']:.4f}"
         )
         return result
 
